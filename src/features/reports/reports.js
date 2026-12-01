@@ -478,15 +478,30 @@ function getSaleIsoDate(s) {
     const target = wrap.firstElementChild || wrap;
     html2canvas(target, { scale: 2.4, backgroundColor: '#ffffff' })
       .then((canvas) => {
-        canvas.toBlob((blob) => {
+        canvas.toBlob(async (blob) => {
           if (!blob) return;
           const fn = 'Shakya_Galla_' + h.todayIso + '.png';
-          const f = new File([blob],fn,{type:'image/png'});
+          const fPng = new File([blob],fn,{type:'image/png'});
+          const filesArr = [fPng];
+          if (bk && typeof window.buildBackupPayloadObject === 'function') {
+            try {
+              const bObj = await window.buildBackupPayloadObject();
+              const jStr = JSON.stringify(bObj, null, 2);
+              const jFn = 'Shakya_Backup_' + h.todayIso + '.json';
+              const fJson = new File([jStr], jFn, {
+                type: 'application/json'
+              });
+              if (navigator.canShare &&
+                  navigator.canShare({ files: [fPng, fJson] })) {
+                filesArr.push(fJson);
+              }
+            } catch (e) {}
+          }
           if (navigator.canShare &&
-              navigator.canShare({ files: [f] })) {
+              navigator.canShare({ files: filesArr })) {
             navigator.share({
-              files: [f],
-              title: 'Daily Galla Hisaab - ' + h.todayStr,
+              files: filesArr,
+              title: 'Daily Galla + Backup - ' + h.todayStr,
               text: shortCap
             }).then(() => {
               if (cl && typeof confirmShutdown === 'function') {
@@ -570,4 +585,5 @@ function getSaleIsoDate(s) {
       'onclick="printEveningGallaHisaabPDF()">' +
       '📄 PDF</button></div>';
   }
-})();
+
+  window.renderStats = renderStats;

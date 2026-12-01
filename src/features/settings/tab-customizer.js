@@ -14,9 +14,9 @@
     bill_scan_title: true,
     bill_galla_strip: true,
     bill_fallpico: true,
-    bill_gorilla: false,
-    bill_quick_strip: false,
-    bill_loose_box: false,
+    bill_gorilla: true,
+    bill_quick_strip: true,
+    bill_loose_box: true,
     bill_cust_row: true,
     bill_mob_mode_row: true,
     bill_upi_btn: true,
@@ -44,8 +44,8 @@
     hdr_banner: true,
     hdr_cost: true,
     hdr_printer: true,
-    hdr_theme: false,
-    hdr_sound: false,
+    hdr_theme: true,
+    hdr_sound: true,
     hdr_swipe: false,
     hdr_exit: true,
     set_theme_card: true,
@@ -62,6 +62,16 @@
     layoutPrefs.bill_scan_title = true;
     layoutPrefs.bill_fallpico = true;
     localStorage.setItem('sc_layout_v14_fixed', '1');
+  }
+  if (localStorage.getItem('sc_layout_v25_full') !== '1') {
+    layoutPrefs.bill_scan_title = true;
+    layoutPrefs.bill_fallpico = true;
+    layoutPrefs.bill_gorilla = true;
+    layoutPrefs.bill_quick_strip = true;
+    layoutPrefs.bill_loose_box = true;
+    layoutPrefs.hdr_theme = true;
+    layoutPrefs.hdr_sound = true;
+    localStorage.setItem('sc_layout_v25_full', '1');
   }
 
   function setVisible(el, show) {

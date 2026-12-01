@@ -544,6 +544,7 @@
   // [ANCHOR:CUSTOM_SELECT_JS_END]
 
 
+  window.switchTab = switchTab;
   function switchTab(id, el) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
@@ -785,6 +786,364 @@
     showInlineMsg('stockMsg', `✅ Excel Bulk Entry se ${addedCount} items stock mein jud gaye!`, 'success');
   }
 
+  // =====================================================================
+  // SAREE MARKET FABRIC QUALITIES, AUTO-ASCENDING CODE & GROUPED STOCK
+  // =====================================================================
+  const SAREE_FABRIC_GROUPS = [
+    {
+      group: '🥻 Daily & Printed Synthetic (सूरत डेली वियर)',
+      items: [
+        'Weightless', 'Georgette', 'Chiffon', 'Dani Georgette',
+        '60 Gram', 'Moss Chiffon', 'Crepe', 'Marble Chiffon',
+        'Renie / Lycra', 'Poonam / Brasso', 'Turky / Malai'
+      ]
+    },
+    {
+      group: '✨ Silk & Traditional (सिल्क एवं बनारसी)',
+      items: [
+        'Banarasi Silk', 'Kanjivaram Silk', 'Dola Silk',
+        'Vichitra Silk', 'Sana Silk', 'Art Silk', 'Lichi Silk',
+        'Paithani Silk', 'Chanderi Silk', 'Maheshwari Silk',
+        'Tussar Silk', 'Raw / Dupion Silk', 'Muga / Kota Silk'
+      ]
+    },
+    {
+      group: '💎 Fancy, Party & Bridal (फैंसी / पार्टी वियर)',
+      items: [
+        'Organza', 'Jimmy Choo / Space Silk', 'Tissue Silk',
+        'Net / Bridal', 'Shimmer / Glitter', 'Satin / Japan Satin',
+        'Velvet / Patch', 'Sequence / Mirror Work', 'Heavy Embroidery'
+      ]
+    },
+    {
+      group: '🌿 Cotton & Summer (सूती एवं गर्मी विशेष)',
+      items: [
+        'Pure Cotton', 'Malmal / Mulmul Cotton', 'Kota Doria',
+        'Linen Cotton', 'Khadi Cotton', 'Tant / Bengal Cotton',
+        'Slub / Mercerised Cotton', 'Cotton Silk'
+      ]
+    },
+    {
+      group: '🧵 Petticoat, Blouse & Fall (पेटीकोट / ब्लाउज कपड़ा)',
+      items: [
+        'Poplin Cotton', 'Vimal / Lizzy Bizzy', 'Satin Petticoat',
+        'Rubia / 2x2 Blouse', 'Brocade / Velvet Blouse', 'Cotton Fall'
+      ]
+    }
+  ];
+  window.SAREE_FABRIC_GROUPS = SAREE_FABRIC_GROUPS;
+
+  const CATEGORY_CODE_CONFIG = {
+    'Daily Saree': { prefix: 'SC', start: 100 },
+    'Fancy Saree': { prefix: 'FS', start: 100 },
+    'Petticoat':   { prefix: 'PT', start: 0 },
+    'Blouse/Fall': { prefix: 'BF', start: 0 },
+    'Cosmetic':    { prefix: 'CS', start: 0 }
+  };
+  window.CATEGORY_CODE_CONFIG = CATEGORY_CODE_CONFIG;
+
+  const KNOWN_COLOR_SUFFIXES = (() => {
+    const set = new Set([
+      'R','BR','M','WN','RP','MG','GJ','BP','OP','PC','O','RS','Y','HL',
+      'MS','GD','CR','CK','PS','PT','MH','G','BG','RM','FZ','SB','RB',
+      'NB','LV','PR','BN','CF','SL','GY','BK','W','ML','P','BL'
+    ]);
+    if (typeof SAREE_COLOR_DICT !== 'undefined') {
+      SAREE_COLOR_DICT.forEach(c => { if (c && c.code) set.add(c.code); });
+    }
+    if (typeof colorCodeMap === 'object' && colorCodeMap) {
+      Object.values(colorCodeMap).forEach(v => { if (v) set.add(v); });
+    }
+    return Array.from(set).sort((a, b) => b.length - a.length);
+  })();
+
+  function getItemDesignBaseCode(item) {
+    if (!item) return '';
+    if (item.baseCode) return cleanCode(item.baseCode);
+    const raw = cleanCode(item.code || '');
+    const m = raw.match(/^([A-Z]+\d+)([A-Z]{1,3})$/);
+    if (m) {
+      const baseCandidate = m[1];
+      const sufCandidate = m[2];
+      if (KNOWN_COLOR_SUFFIXES.includes(sufCandidate)) {
+        return baseCandidate;
+      }
+      if (item.color && item.color !== 'Standard') {
+        const up = String(item.color).toUpperCase();
+        const colSuf = (typeof colorCodeMap === 'object' && colorCodeMap[up]) ||
+                       cleanCode(up).slice(0, 2);
+        if (sufCandidate === colSuf) return baseCandidate;
+      }
+    }
+    return raw;
+  }
+  window.getItemDesignBaseCode = getItemDesignBaseCode;
+
+  function getNextCategoryBaseCode(catName) {
+    const cat = catName || (document.getElementById('sCat')?.value) || 'Daily Saree';
+    const cfg = CATEGORY_CODE_CONFIG[cat] || { prefix: 'SC', start: 100 };
+    const pref = cfg.prefix;
+    let maxNum = cfg.start;
+    let padLen = cfg.start >= 100 ? 3 : 2;
+
+    const list = (typeof getLiveInventory === 'function')
+      ? getLiveInventory() : (Array.isArray(inventory) ? inventory : []);
+
+    list.forEach(it => {
+      if (!it || !it.code) return;
+      const bCode = getItemDesignBaseCode(it);
+      const re = new RegExp('^' + pref + '(\d+)$');
+      const m = bCode.match(re);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+        if (m[1].length > padLen) padLen = m[1].length;
+      } else if (cat === 'Daily Saree' || cat === 'Fancy Saree') {
+        const mSc = bCode.match(/^SC(\d+)$/);
+        if (mSc && pref === 'SC') {
+          const n = parseInt(mSc[1], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      }
+    });
+
+    const nextNum = maxNum + 1;
+    return pref + String(nextNum).padStart(padLen, '0');
+  }
+  window.getNextCategoryBaseCode = getNextCategoryBaseCode;
+
+  function autoAssignCategoryCode(forceOverwrite) {
+    const sCodeEl = document.getElementById('sCode');
+    const sCatEl = document.getElementById('sCat');
+    if (!sCodeEl || !sCatEl) return;
+    const curVal = cleanCode(sCodeEl.value || '');
+    const isAutoOrEmpty = !curVal || sCodeEl.dataset.autoAssigned === '1' ||
+      /^(SC|FS|PT|BF|CS)\d+$/.test(curVal);
+    if (forceOverwrite || isAutoOrEmpty) {
+      const nextCode = getNextCategoryBaseCode(sCatEl.value);
+      sCodeEl.value = nextCode;
+      sCodeEl.dataset.autoAssigned = '1';
+    }
+  }
+  window.autoAssignCategoryCode = autoAssignCategoryCode;
+
+  function injectFabricAndStockEnhancementsDOM() {
+    // 1. Add ⚡ Auto next code button beside #sCode & hook #sCat onchange
+    const sCodeEl = document.getElementById('sCode');
+    const sCatEl = document.getElementById('sCat');
+    if (sCodeEl && !document.getElementById('btnAutoNextCode')) {
+      const lbl = sCodeEl.previousElementSibling;
+      if (lbl && lbl.tagName === 'LABEL') {
+        lbl.style.display = 'flex';
+        lbl.style.justifyContent = 'space-between';
+        lbl.style.alignItems = 'center';
+        lbl.innerHTML = `<span>Base Design Code</span>` +
+          `<span id="btnAutoNextCode" onclick="autoAssignCategoryCode(true);playPosBeep(950,0.05);" ` +
+          `style="color:var(--maroon);font-weight:900;font-size:10.5px;cursor:pointer;background:#fef3c7;padding:1px 6px;border-radius:4px;border:1px solid #f59e0b;">⚡ Auto Next</span>`;
+      }
+      sCodeEl.addEventListener('input', () => {
+        sCodeEl.dataset.autoAssigned = '0';
+      });
+    }
+    if (sCatEl && !sCatEl._autoCodeHooked) {
+      sCatEl._autoCodeHooked = true;
+      sCatEl.addEventListener('change', () => {
+        autoAssignCategoryCode(true);
+      });
+    }
+    if (sCodeEl && !sCodeEl.value) {
+      autoAssignCategoryCode(true);
+    }
+
+    // 2. Inject Fabric Quality input + Collapsible All-Market Saree Fabric Drawer in #stock form
+    const sCatRow = sCatEl ? sCatEl.closest('.row') : null;
+    if (sCatRow && !document.getElementById('sFabricWrap')) {
+      const fabWrap = document.createElement('div');
+      fabWrap.id = 'sFabricWrap';
+      fabWrap.className = 'sh-fabric-box';
+      const quickFabrics = [
+        'Weightless', 'Georgette', 'Chiffon', 'Banarasi Silk',
+        'Dola Silk', 'Organza', 'Pure Cotton', 'Vichitra Silk',
+        'Kanjivaram Silk', 'Jimmy Choo / Space Silk'
+      ];
+      fabWrap.innerHTML = `
+        <div class="row" style="align-items:flex-end; margin-top:4px;">
+          <div style="flex:1.7;">
+            <label style="display:flex;justify-content:space-between;align-items:center;">
+              <span>🧶 Fabric / कपड़ा क्वालिटी (Optional)</span>
+              <span onclick="clearStockFabric()" style="font-size:10px;color:#dc2626;cursor:pointer;font-weight:800;">✕ Clear</span>
+            </label>
+            <input type="text" id="sFabric" placeholder="Ex: Weightless, Banarasi Silk, Organza..." style="margin-top:2px;">
+          </div>
+          <div style="flex:1.1;">
+            <button type="button" class="gold small" style="width:100%;margin:0;height:35px;font-size:11px;font-weight:900;" onclick="toggleSareeFabricDrawer('sFabricDrawer')">
+              🧶 All Fabrics ▾
+            </button>
+          </div>
+        </div>
+        <div class="chip-wrap" id="sQuickFabricChips" style="margin-top:5px;">
+          ${quickFabrics.map(f => `<span class="sh-fabric-chip" data-fab="${f}" onclick="pickSareeFabric('${f}','sFabric','sFabricDrawer')">🧶 ${f}</span>`).join('')}
+        </div>
+        <div id="sFabricDrawer" class="multi-drawer" style="margin-top:6px;">
+          <div class="multi-drawer-head">
+            <span>🧶 Saree Market All Fabric Qualities (Tap to Select):</span>
+            <span class="clear-link" onclick="toggleSareeFabricDrawer('sFabricDrawer')">✕ Close</span>
+          </div>
+          <div id="sFabricGroupsContainer"></div>
+        </div>
+      `;
+      sCatRow.parentElement.insertBefore(fabWrap, sCatRow.nextSibling);
+      renderFabricGroupsInside('sFabricGroupsContainer', 'sFabric', 'sFabricDrawer');
+    }
+
+    // 3. Inject Fabric Quality input + Collapsible Drawer inside #editStockModal
+    const editCatEl = document.getElementById('editCat');
+    const editCatRow = editCatEl ? editCatEl.closest('.row') : null;
+    if (editCatRow && !document.getElementById('editFabricWrap')) {
+      const eWrap = document.createElement('div');
+      eWrap.id = 'editFabricWrap';
+      eWrap.style.marginTop = '6px';
+      eWrap.innerHTML = `
+        <div class="row" style="align-items:flex-end;">
+          <div style="flex:1.8;">
+            <label>🧶 Fabric Quality (कपड़ा क्वालिटी)</label>
+            <input type="text" id="editFabric" placeholder="Ex: Georgette, Banarasi Silk, Organza">
+          </div>
+          <div style="flex:1;">
+            <button type="button" class="gold small" style="width:100%;margin:0;height:35px;font-size:11px;" onclick="toggleSareeFabricDrawer('editFabricDrawer')">
+              🧶 Fabrics ▾
+            </button>
+          </div>
+        </div>
+        <div id="editFabricDrawer" class="edit-drawer" style="margin-top:5px;">
+          <div id="editFabricGroupsContainer" style="max-height:165px;overflow-y:auto;"></div>
+        </div>
+      `;
+      editCatRow.parentElement.insertBefore(eWrap, editCatRow.nextSibling);
+      renderFabricGroupsInside('editFabricGroupsContainer', 'editFabric', 'editFabricDrawer');
+    }
+
+    // 4. Inject Fabric Filter dropdown (#fFabric) inside #stock .filter-box
+    const filterBox = document.querySelector('#stock .filter-box');
+    if (filterBox && !document.getElementById('fFabric')) {
+      const fCatEl = document.getElementById('fCat');
+      const firstRow = fCatEl ? fCatEl.closest('.row') : null;
+      if (firstRow) {
+        const fabCol = document.createElement('div');
+        fabCol.style.flex = '1';
+        fabCol.innerHTML = `
+          <select id="fFabric" onchange="renderStock()" style="margin-top:0; padding:7px; font-size:12px;">
+            <option value="ALL">🧶 All Fabrics</option>
+          </select>
+        `;
+        firstRow.appendChild(fabCol);
+      }
+    }
+    refreshFabricFilterDropdown();
+
+    // 5. Inject Design Colour Variants Modal (#designVariantsModal)
+    if (!document.getElementById('designVariantsModal')) {
+      const mod = document.createElement('div');
+      mod.id = 'designVariantsModal';
+      mod.className = 'sh-variants-modal';
+      mod.style.display = 'none';
+      mod.innerHTML = `
+        <div class="dialog-box sh-variants-dialog">
+          <div class="sh-var-head">
+            <div>
+              <div id="dvmTitle" class="sh-var-title">📦 SC101 — All Colours</div>
+              <div id="dvmSub" class="sh-var-sub">Daily Saree • Weightless</div>
+            </div>
+            <button type="button" class="small dark" style="margin:0;padding:4px 9px;" onclick="closeDesignVariantsModal()">✕ Band</button>
+          </div>
+          <div id="dvmSummaryStrip" class="sh-var-summary"></div>
+          <div id="dvmAddColorBar" class="sh-var-add-bar"></div>
+          <div class="sh-var-table-wrap">
+            <table class="sh-var-table">
+              <thead>
+                <tr>
+                  <th style="width:42%;">Colour & SKU</th>
+                  <th style="width:20%;text-align:right;">MRP / Cost</th>
+                  <th style="width:14%;text-align:center;">Qty</th>
+                  <th style="width:24%;text-align:right;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="dvmTableBody"></tbody>
+            </table>
+          </div>
+          <div class="row" style="margin-top:10px;gap:6px;">
+            <div style="flex:1.2;">
+              <button type="button" class="gold small" id="dvmPrintAllTagsBtn" style="width:100%;margin:0;padding:8px;">🖨️ Print All Colour Tags</button>
+            </div>
+            <div style="flex:1;">
+              <button type="button" class="dark small" style="width:100%;margin:0;padding:8px;" onclick="closeDesignVariantsModal()">✅ Done</button>
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(mod);
+    }
+  }
+  window.injectFabricAndStockEnhancementsDOM = injectFabricAndStockEnhancementsDOM;
+
+  function renderFabricGroupsInside(containerId, targetInputId, drawerId) {
+    const box = document.getElementById(containerId);
+    if (!box) return;
+    box.innerHTML = SAREE_FABRIC_GROUPS.map((g, idx) => `
+      <details class="sh-fab-details" ${idx === 0 ? 'open' : ''}>
+        <summary class="sh-fab-summary">${g.group} <small>(${g.items.length})</small></summary>
+        <div class="chip-wrap" style="padding:5px 2px 6px 2px;">
+          ${g.items.map(f => `<span class="sh-fabric-chip" data-fab="${f}" onclick="pickSareeFabric('${f}','${targetInputId}','${drawerId}')">${f}</span>`).join('')}
+        </div>
+      </details>
+    `).join('');
+  }
+
+  function toggleSareeFabricDrawer(drawerId) {
+    const dr = document.getElementById(drawerId || 'sFabricDrawer');
+    if (dr) dr.classList.toggle('open');
+  }
+  window.toggleSareeFabricDrawer = toggleSareeFabricDrawer;
+
+  function pickSareeFabric(fabName, inputId, drawerId) {
+    const inp = document.getElementById(inputId || 'sFabric');
+    if (inp) inp.value = fabName;
+    if (inputId === 'sFabric' || !inputId) {
+      document.querySelectorAll('#sFabricWrap .sh-fabric-chip').forEach(c => {
+        c.classList.toggle('active', c.getAttribute('data-fab') === fabName);
+      });
+    }
+    const dr = document.getElementById(drawerId || 'sFabricDrawer');
+    if (dr && drawerId === 'editFabricDrawer') dr.classList.remove('open');
+    if (typeof playPosBeep === 'function') playPosBeep(920, 0.04);
+  }
+  window.pickSareeFabric = pickSareeFabric;
+
+  function clearStockFabric() {
+    const inp = document.getElementById('sFabric');
+    if (inp) inp.value = '';
+    document.querySelectorAll('#sFabricWrap .sh-fabric-chip').forEach(c => c.classList.remove('active'));
+  }
+  window.clearStockFabric = clearStockFabric;
+
+  function refreshFabricFilterDropdown() {
+    const sel = document.getElementById('fFabric');
+    if (!sel) return;
+    const cur = sel.value || 'ALL';
+    const fabs = new Set();
+    if (Array.isArray(inventory)) {
+      inventory.forEach(i => {
+        if (i && i.fabric) fabs.add(String(i.fabric).trim());
+      });
+    }
+    SAREE_FABRIC_GROUPS.forEach(g => g.items.slice(0, 4).forEach(f => fabs.add(f)));
+    const sorted = Array.from(fabs).filter(Boolean).sort();
+    sel.innerHTML = `<option value="ALL">🧶 All Fabrics</option>` +
+      sorted.map(f => `<option value="${f}">🧶 ${f}</option>`).join('');
+    if (cur === 'ALL' || sorted.includes(cur)) sel.value = cur;
+  }
+  window.refreshFabricFilterDropdown = refreshFabricFilterDropdown;
+
   function saveStockItem() {
     if (!ownerUnlocked &&
         typeof window.requireOwnerPermission === 'function') {
@@ -793,8 +1152,15 @@
       );
       return;
     }
-    const baseCode = cleanCode(document.getElementById('sCode').value);
+    injectFabricAndStockEnhancementsDOM();
+    const sCodeEl = document.getElementById('sCode');
     const cat = document.getElementById('sCat').value;
+    let baseCode = cleanCode(sCodeEl.value);
+    if (!baseCode) {
+      baseCode = getNextCategoryBaseCode(cat);
+      sCodeEl.value = baseCode;
+    }
+    const fabric = (document.getElementById('sFabric')?.value || '').trim();
     const colorRaw = document.getElementById('sColor').value.trim();
     const qty = parseInt(document.getElementById('sQty').value, 10);
     const cost = parseFloat(document.getElementById('sCost').value) || 0;
@@ -823,22 +1189,34 @@
         existing.qty += qty;
         existing.cost = cost;
         existing.mrp = mrp;
+        existing.cat = cat || existing.cat;
+        existing.baseCode = baseCode;
         existing.color = color || existing.color;
+        if (fabric) existing.fabric = fabric;
       } else {
-        inventory.push({ code: finalCode, cat, color, qty, cost, mrp });
+        inventory.push({
+          code: finalCode,
+          baseCode: baseCode,
+          cat,
+          fabric: fabric || '',
+          color,
+          qty,
+          cost,
+          mrp
+        });
       }
       addedCodes.push(`${finalCode} (${color})`);
     });
 
-    if (window.emitPosEvent) window.emitPosEvent('stock:itemSaved', { baseCode, colorRaw });
+    if (window.emitPosEvent) window.emitPosEvent('stock:itemSaved', { baseCode, colorRaw, fabric });
     playPosBeep(880, 0.07);
     syncToCloud();
     renderStock();
-    document.getElementById('sCode').value = '';
     document.getElementById('sColor').value = '';
     if (typeof syncColorChipsUI === 'function') syncColorChipsUI();
-    if (typeof syncColorChipsUI === 'function') syncColorChipsUI();
-    showInlineMsg('stockMsg', `✅ Stock jud gaya & Cloud par sync ho gaya: ` + addedCodes.join(', '), 'success');
+    autoAssignCategoryCode(true);
+    const fabTxt = fabric ? ` [${fabric}]` : '';
+    showInlineMsg('stockMsg', `✅ Design ${baseCode}${fabTxt} jud gaya (${colors.length} Colour): ` + addedCodes.join(', '), 'success');
   }
 
   function renderEditPaletteGrid() {
@@ -876,17 +1254,22 @@
       );
       return;
     }
+    injectFabricAndStockEnhancementsDOM();
     const item = inventory.find(i => i.code === code);
     if (!item) return;
     document.getElementById('editOrigCode').value = item.code;
     document.getElementById('editCode').value = item.code;
     document.getElementById('editCat').value = item.cat || 'Daily Saree';
+    const ef = document.getElementById('editFabric');
+    if (ef) ef.value = item.fabric || '';
     document.getElementById('editColor').value = item.color || 'Standard';
     document.getElementById('editQty').value = item.qty;
     document.getElementById('editCost').value = item.cost;
     document.getElementById('editMrp').value = item.mrp;
     const drawer = document.getElementById('editColorDrawer');
     if (drawer) drawer.classList.remove('open');
+    const fDrawer = document.getElementById('editFabricDrawer');
+    if (fDrawer) fDrawer.classList.remove('open');
     document.getElementById('editStockModal').style.display = 'flex';
     if (window.emitPosEvent) window.emitPosEvent('stock:editModalOpened', { code, item });
   }
@@ -906,6 +1289,7 @@
     const origCode = document.getElementById('editOrigCode').value;
     const newCode = cleanCode(document.getElementById('editCode').value);
     const cat = document.getElementById('editCat').value;
+    const fabric = (document.getElementById('editFabric')?.value || '').trim();
     const color = document.getElementById('editColor').value.trim() || 'Standard';
     const qty = parseInt(document.getElementById('editQty').value, 10);
     const cost = parseFloat(document.getElementById('editCost').value) || 0;
@@ -921,6 +1305,7 @@
     if (item) {
       item.code = newCode;
       item.cat = cat;
+      item.fabric = fabric;
       item.color = color;
       item.qty = qty;
       if (ownerUnlocked && cost >= 0) item.cost = cost;
@@ -931,6 +1316,7 @@
     syncToCloud();
     closeEditStockModal();
     renderStock();
+    refreshActiveVariantsModalIfOpen();
     showInlineMsg('stockMsg', `✅ ${newCode} safaltapoorvak update ho gaya!`, 'success');
   }
 
@@ -959,7 +1345,263 @@
     inventory = inventory.filter(i => i.code !== code);
     syncToCloud();
     renderStock();
+    refreshActiveVariantsModalIfOpen();
   }
+
+  function deleteDesignGroup(baseCode, btnEl) {
+    if (!ownerUnlocked &&
+        typeof window.requireOwnerPermission === 'function') {
+      window.requireOwnerPermission(
+        'Delete Design Group (' + baseCode + ')',
+        () => deleteDesignGroup(baseCode, null)
+      );
+      return;
+    }
+    if (btnEl && !btnEl.classList.contains('confirming')) {
+      btnEl.classList.add('confirming');
+      btnEl.innerText = 'Sure?';
+      setTimeout(() => {
+        if (btnEl) { btnEl.classList.remove('confirming'); btnEl.innerText = '✕'; }
+      }, 2500);
+      return;
+    }
+    const variants = inventory.filter(i => i && getItemDesignBaseCode(i) === baseCode);
+    variants.forEach(v => {
+      if (window.emitPosEvent) {
+        window.emitPosEvent('stock:itemDeleted', { code: v.code });
+      } else if (typeof markTombstone === 'function') {
+        markTombstone('inventory', v.code);
+      }
+    });
+    const removeSet = new Set(variants.map(v => v.code));
+    inventory = inventory.filter(i => !removeSet.has(i.code));
+    syncToCloud();
+    renderStock();
+    closeDesignVariantsModal();
+  }
+  window.deleteDesignGroup = deleteDesignGroup;
+
+  function printDesignGroupTags(baseCode) {
+    const variants = inventory.filter(i => i && getItemDesignBaseCode(i) === baseCode);
+    if (variants.length === 0) return;
+    if (variants.length === 1 && typeof printSareeTag === 'function') {
+      printSareeTag(variants[0].code);
+      return;
+    }
+    document.querySelectorAll('.tab')[0].click();
+    const zone = document.getElementById('printZone');
+    document.getElementById('printCard').style.display = 'block';
+    let totalStickers = 0;
+    let cardsHtml = '';
+    variants.forEach(item => {
+      const pcsCount = Math.max(1, Math.min(30, parseInt(item.qty, 10) || 1));
+      for (let p = 1; p <= pcsCount; p++) {
+        totalStickers++;
+        if (typeof buildSinglePieceTagCardHTML === 'function') {
+          cardsHtml += buildSinglePieceTagCardHTML(item, p, pcsCount, 2);
+        }
+      }
+    });
+    zone.innerHTML = `
+      <h3 style="margin:0 0 8px 0;color:#000;font-size:12px;">
+        दीदी की दुकान • Design ${baseCode} (${variants.length} Colours • ${totalStickers} Unique QR Tags)
+      </h3>
+      <div class="batch-tag-container">${cardsHtml}</div>
+    `;
+  }
+  window.printDesignGroupTags = printDesignGroupTags;
+
+  let activeVariantsBaseCode = '';
+
+  function openDesignVariantsModal(baseCode) {
+    injectFabricAndStockEnhancementsDOM();
+    activeVariantsBaseCode = cleanCode(baseCode);
+    const variants = inventory.filter(i => i && getItemDesignBaseCode(i) === activeVariantsBaseCode);
+    if (variants.length === 0) return;
+
+    const head = variants[0];
+    const totalQty = variants.reduce((s, v) => s + Math.max(0, Number(v.qty) || 0), 0);
+    const totalCost = variants.reduce((s, v) => s + (Math.max(0, Number(v.qty) || 0) * (Number(v.cost) || 0)), 0);
+
+    const titleEl = document.getElementById('dvmTitle');
+    const subEl = document.getElementById('dvmSub');
+    const sumEl = document.getElementById('dvmSummaryStrip');
+    const addBarEl = document.getElementById('dvmAddColorBar');
+    const tbody = document.getElementById('dvmTableBody');
+    const printAllBtn = document.getElementById('dvmPrintAllTagsBtn');
+
+    if (titleEl) {
+      titleEl.innerHTML = `📦 Design <span style="background:#0f172a;color:#fde047;padding:2px 7px;border-radius:5px;">${activeVariantsBaseCode}</span> (${variants.length} Colours)`;
+    }
+    if (subEl) {
+      const fabBadge = head.fabric ? ` • 🧶 <b>${head.fabric}</b>` : '';
+      const rkBadge = head.rack ? ` • 🗄️ Rack: <b>${head.rack}</b>` : '';
+      subEl.innerHTML = `${head.cat || 'Saree'}${fabBadge}${rkBadge}`;
+    }
+    if (sumEl) {
+      const costStr = ownerUnlocked ? ('₹' + totalCost) : ('🔒 ' + encodeSecretCost(head.cost));
+      sumEl.innerHTML = `
+        <span>🎨 Colours: <b>${variants.length}</b></span>
+        <span>📦 Kul Pcs: <b>${totalQty}</b></span>
+        <span>🏷️ MRP: <b>₹${head.mrp}</b></span>
+        <span>💰 Cost: <b>${costStr}</b></span>
+      `;
+    }
+    if (addBarEl) {
+      addBarEl.innerHTML = `
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="dvmNewColorInp" placeholder="+ Naya Colour (Ex: Yellow, Green)" style="flex:1.6;margin:0;padding:6px 8px;font-size:12px;height:32px;">
+          <input type="number" id="dvmNewQtyInp" value="1" min="1" style="width:54px;margin:0;padding:6px;font-size:12px;height:32px;text-align:center;">
+          <button type="button" class="gold small" style="margin:0;height:32px;padding:0 10px;font-size:11.5px;" onclick="quickAddColorVariantToDesign('${activeVariantsBaseCode}')">+ Add Colour</button>
+        </div>
+      `;
+    }
+    if (printAllBtn) {
+      printAllBtn.onclick = () => {
+        closeDesignVariantsModal();
+        printDesignGroupTags(activeVariantsBaseCode);
+      };
+    }
+
+    if (tbody) {
+      tbody.innerHTML = variants.map(v => {
+        const swatchObj = (typeof SAREE_COLOR_DICT !== 'undefined')
+          ? SAREE_COLOR_DICT.find(c => c.name.toLowerCase() === String(v.color || '').toLowerCase())
+          : null;
+        const dotColor = swatchObj ? swatchObj.hex : '#9f1239';
+        const costHtml = ownerUnlocked ? ('₹' + v.cost) : ('🔒 ' + encodeSecretCost(v.cost));
+        const qtyCls = v.qty <= 0 ? 'stock-qty-badge out' : (v.qty <= 2 ? 'stock-qty-badge low' : 'stock-qty-badge ok');
+        return `
+          <tr>
+            <td style="padding:7px 4px;">
+              <div style="display:flex;align-items:center;gap:5px;font-weight:900;font-size:12px;color:#0f172a;">
+                <i style="width:12px;height:12px;border-radius:50%;background:${dotColor};border:1px solid #333;display:inline-block;flex-shrink:0;"></i>
+                <span>${v.color || 'Standard'}</span>
+              </div>
+              <div style="margin-top:2px;display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                <span style="background:#0f172a;color:#fde047;font-size:9.5px;font-weight:900;padding:1px 5px;border-radius:4px;">${v.code}</span>
+                ${v.fabric ? `<span style="font-size:9.5px;color:#0369a1;background:#e0f2fe;padding:1px 5px;border-radius:4px;font-weight:800;">🧶 ${v.fabric}</span>` : ''}
+                ${v.rack ? `<span style="font-size:9.5px;color:#b45309;background:#fef3c7;padding:1px 5px;border-radius:4px;font-weight:800;">🗄️ ${v.rack}</span>` : ''}
+              </div>
+            </td>
+            <td style="text-align:right;padding:7px 4px;">
+              <div style="font-weight:900;font-size:12.5px;color:#0f172a;">₹${v.mrp}</div>
+              <span class="stock-cost-pill">${costHtml}</span>
+            </td>
+            <td style="text-align:center;padding:7px 4px;">
+              <div style="display:inline-flex;align-items:center;gap:3px;">
+                <button type="button" class="sh-var-qbtn" onclick="adjustVariantQty('${v.code}', -1)">−</button>
+                <span class="${qtyCls}" style="min-width:24px;">${v.qty}</span>
+                <button type="button" class="sh-var-qbtn" onclick="adjustVariantQty('${v.code}', 1)">+</button>
+              </div>
+            </td>
+            <td style="text-align:right;padding:7px 4px;">
+              <div class="stock-action-grid" style="margin-left:auto;">
+                <button class="btn-action btn-bill" onclick="closeDesignVariantsModal();quickAdd('${v.code}')">+Bill</button>
+                <button class="btn-action btn-tag" onclick="closeDesignVariantsModal();printSareeTag('${v.code}')">Tag</button>
+                <button class="btn-action btn-edit" onclick="openEditStockModal('${v.code}')">✏️</button>
+                <button class="btn-action btn-del" onclick="deleteStockItem('${v.code}',this)">✕</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const mod = document.getElementById('designVariantsModal');
+    if (mod) mod.style.display = 'flex';
+  }
+  window.openDesignVariantsModal = openDesignVariantsModal;
+
+  function closeDesignVariantsModal() {
+    const mod = document.getElementById('designVariantsModal');
+    if (mod) mod.style.display = 'none';
+    activeVariantsBaseCode = '';
+  }
+  window.closeDesignVariantsModal = closeDesignVariantsModal;
+
+  function refreshActiveVariantsModalIfOpen() {
+    const mod = document.getElementById('designVariantsModal');
+    if (mod && mod.style.display === 'flex' && activeVariantsBaseCode) {
+      const stillHas = inventory.some(i => i && getItemDesignBaseCode(i) === activeVariantsBaseCode);
+      if (stillHas) openDesignVariantsModal(activeVariantsBaseCode);
+      else closeDesignVariantsModal();
+    }
+  }
+
+  function adjustVariantQty(code, delta) {
+    if (!ownerUnlocked &&
+        typeof window.requireOwnerPermission === 'function') {
+      window.requireOwnerPermission(
+        'Adjust Colour Stock Qty (' + code + ')',
+        () => adjustVariantQty(code, delta)
+      );
+      return;
+    }
+    const item = inventory.find(i => i && i.code === code);
+    if (!item) return;
+    item.qty = Math.max(0, (Number(item.qty) || 0) + delta);
+    playPosBeep(delta > 0 ? 940 : 720, 0.05);
+    syncToCloud();
+    renderStock();
+    refreshActiveVariantsModalIfOpen();
+  }
+  window.adjustVariantQty = adjustVariantQty;
+
+  function quickAddColorVariantToDesign(baseCode) {
+    if (!ownerUnlocked &&
+        typeof window.requireOwnerPermission === 'function') {
+      window.requireOwnerPermission(
+        'Add Colour Variant to ' + baseCode,
+        () => quickAddColorVariantToDesign(baseCode)
+      );
+      return;
+    }
+    const colInp = document.getElementById('dvmNewColorInp');
+    const qtyInp = document.getElementById('dvmNewQtyInp');
+    const rawColors = (colInp?.value || '').trim();
+    const addQty = Math.max(1, parseInt(qtyInp?.value || '1', 10) || 1);
+    if (!rawColors) {
+      alert('⚠️ Naya colour naam likhein (Ex: Yellow, Green)!');
+      return;
+    }
+    const variants = inventory.filter(i => i && getItemDesignBaseCode(i) === baseCode);
+    const ref = variants[0];
+    if (!ref) return;
+
+    rawColors.split(',').map(c => c.trim()).filter(Boolean).forEach(color => {
+      const upperCol = color.toUpperCase();
+      const suffix = colorCodeMap[upperCol] || cleanCode(upperCol).slice(0, 2);
+      const finalCode = (!baseCode.endsWith(suffix)) ? `${baseCode}${suffix}` : baseCode;
+      const existing = inventory.find(i => i && i.code === finalCode);
+      if (existing) {
+        existing.qty += addQty;
+      } else {
+        inventory.push({
+          code: finalCode,
+          baseCode: baseCode,
+          cat: ref.cat || 'Daily Saree',
+          fabric: ref.fabric || '',
+          color: color,
+          qty: addQty,
+          cost: ref.cost || 0,
+          mrp: ref.mrp || 0,
+          rack: ref.rack || '',
+          supplier: ref.supplier || '',
+          supplierCity: ref.supplierCity || '',
+          mandiBillNo: ref.mandiBillNo || '',
+          mandiBillId: ref.mandiBillId || ''
+        });
+      }
+    });
+
+    if (colInp) colInp.value = '';
+    playPosBeep(960, 0.07);
+    syncToCloud();
+    renderStock();
+    openDesignVariantsModal(baseCode);
+  }
+  window.quickAddColorVariantToDesign = quickAddColorVariantToDesign;
 
   function shareLowStockMandiList() {
     const lowItems = inventory.filter(i => i.qty <= 2);
@@ -968,7 +1610,10 @@
       return;
     }
     const text = '📝 *दीदी की दुकान (SHAKYA COSMETIC) - MANDI KHARIDARI LIST*\n' +
-      lowItems.map(i => '• *' + i.code + '* (' + i.cat + ' - ' + i.color + ') — Bacha Qty: *' + i.qty + '*').join('\n');
+      lowItems.map(i => {
+        const fab = i.fabric ? (' • ' + i.fabric) : '';
+        return '• *' + i.code + '* (' + i.cat + fab + ' - ' + i.color + ') — Bacha Qty: *' + i.qty + '*';
+      }).join('\n');
     window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
   }
 
@@ -986,6 +1631,7 @@
   function getFilteredInventory() {
     const q = (document.getElementById('fSearch')?.value || '').trim().toUpperCase();
     const cat = document.getElementById('fCat')?.value || 'ALL';
+    const fabFilter = document.getElementById('fFabric')?.value || 'ALL';
     const status = document.getElementById('fStatus')?.value || 'ALL';
     const fMahajanVal = document.getElementById('fMahajan')?.value || 'ALL';
     const fRackVal = document.getElementById('fRack')?.value || 'ALL';
@@ -993,9 +1639,12 @@
 
     return inventory.filter(item => {
       if (!item) return false;
+      const bCode = getItemDesignBaseCode(item);
       const matchQuery = !q ||
         item.code.toUpperCase().includes(q) ||
+        bCode.toUpperCase().includes(q) ||
         (item.color && item.color.toUpperCase().includes(q)) ||
+        (item.fabric && item.fabric.toUpperCase().includes(q)) ||
         (item.cat && item.cat.toUpperCase().includes(q)) ||
         (item.rack && item.rack.toUpperCase().includes(q)) ||
         (item.supplier && item.supplier.toUpperCase().includes(q)) ||
@@ -1003,6 +1652,9 @@
         (ownerUnlocked && String(item.cost).includes(q));
 
       const matchCat = (cat === 'ALL') || (item.cat === cat);
+      const matchFab = (fabFilter === 'ALL') ||
+        (item.fabric && item.fabric.toUpperCase() === fabFilter.toUpperCase());
+
       let matchStatus = true;
       if (status === 'INSTOCK') matchStatus = item.qty > 0;
       else if (status === 'LOW') matchStatus = item.qty > 0 && item.qty <= 2;
@@ -1018,12 +1670,12 @@
         const rClean = window.cleanRackStr ? window.cleanRackStr(item.rack) : (item.rack || '');
         matchRack = (rClean === fRackVal);
       }
-      return matchQuery && matchCat && matchStatus && matchMahajan && matchRack;
+      return matchQuery && matchCat && matchFab && matchStatus && matchMahajan && matchRack;
     });
   }
 
   function resetStockFilters() {
-    ['fSearch','fCat','fStatus','fMahajan','fRack'].forEach(
+    ['fSearch','fCat','fFabric','fStatus','fMahajan','fRack'].forEach(
       (id, idx) => {
       const el = document.getElementById(id);
       if (el) el.value = idx === 0 ? '' : 'ALL';
@@ -1032,6 +1684,7 @@
   }
 
   function renderStock() {
+    injectFabricAndStockEnhancementsDOM();
     renderQuickCatalogStrip();
     const filtered = getFilteredInventory();
     const tbody = document.getElementById('stockTableBody');
@@ -1051,68 +1704,106 @@
       totalCostVal += (q * i.cost);
     });
 
+    // Group filtered items by Design Base Code so same code is NEVER repeated in list
+    const designMap = new Map();
+    const designGroups = [];
+    filtered.forEach(item => {
+      const bCode = getItemDesignBaseCode(item);
+      if (!designMap.has(bCode)) {
+        const grp = {
+          baseCode: bCode,
+          primaryItem: item,
+          variants: [item],
+          totalQty: Math.max(0, Number(item.qty) || 0)
+        };
+        designMap.set(bCode, grp);
+        designGroups.push(grp);
+      } else {
+        const grp = designMap.get(bCode);
+        grp.variants.push(item);
+        grp.totalQty += Math.max(0, Number(item.qty) || 0);
+      }
+    });
+
     const sumBar = document.getElementById('stockSummaryBar');
     if (sumBar) {
       sumBar.innerHTML = `
-        <span>📋 Items: <b>${filtered.length}</b></span>
+        <span>👗 Designs: <b>${designGroups.length}</b> <small>(${filtered.length} SKU)</small></span>
         <span>📦 Kul Pcs: <b>${totalPcs}</b></span>
-        <span>💰 Kharid Value: <b>${ownerUnlocked ? '₹' + totalCostVal : '🔒 ***'}</b></span>
+        <span>💰 Kharid: <b>${ownerUnlocked ? '₹' + totalCostVal : '🔒 ***'}</b></span>
       `;
     }
 
-    if (filtered.length === 0) {
+    if (designGroups.length === 0) {
       tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:14px; color:#888;">Is filter mein koi item nahi mila.</td></tr>`;
       if (window.emitPosEvent) window.emitPosEvent('stock:rendered', { filtered: [] });
       return;
     }
 
-    tbody.innerHTML = filtered.map(item => {
-      const isUnsold = item.qty > 0 &&
-        !soldCodes.has(cleanCode(item.code));
+    const rowRepresentatives = designGroups.map(g => g.primaryItem);
+
+    tbody.innerHTML = designGroups.map(grp => {
+      const item = grp.primaryItem;
+      const bCode = grp.baseCode;
+      const vCount = grp.variants.length;
+      const isUnsold = grp.totalQty > 0 &&
+        grp.variants.every(v => !soldCodes.has(cleanCode(v.code)));
       const costHtml = ownerUnlocked
         ? ('₹' + item.cost)
         : ('🔒 ' + encodeSecretCost(item.cost));
-      const qtyCls = item.qty <= 0
+      const qtyCls = grp.totalQty <= 0
         ? 'stock-qty-badge out'
-        : (item.qty <= 2 ? 'stock-qty-badge low'
-                         : 'stock-qty-badge ok');
+        : (grp.totalQty <= 2 ? 'stock-qty-badge low'
+                             : 'stock-qty-badge ok');
+
+      const colorSummaryHtml = vCount > 1
+        ? `<div class="stock-color-sub" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">` +
+            `<span class="sh-col-count-pill">🎨 ${vCount} Colours ▾</span>` +
+            `<span style="font-size:10px;color:#475569;font-weight:700;">${grp.variants.slice(0, 3).map(v => v.color + '(' + v.qty + ')').join(', ')}${vCount > 3 ? '...' : ''}</span>` +
+          `</div>`
+        : `<div class="stock-color-sub">${item.color} <span class="sh-col-count-pill" style="font-size:9px;">🔍 View/Add Colour</span></div>`;
+
+      const fabricBadgeHtml = item.fabric
+        ? `<span class="sh-fabric-pill">🧶 ${item.fabric}</span>`
+        : '';
+
       return `
-        <tr>
+        <tr class="sh-design-group-row" onclick="openDesignVariantsModal('${bCode}')" title="Tap to view all colours & quantities of ${bCode}">
           <td class="stock-item-cell">
             <div class="stock-top-line">
-              <span class="code-cell">${item.code}</span>
+              <span class="code-cell">${bCode}</span>
               ${isUnsold ? '<span>🐢</span>' : ''}
-            <span class="stock-cat-title">${item.cat}</span>
+              <span class="stock-cat-title">${item.cat}</span>
             </div>
-            <div class="stock-color-sub">${item.color}</div>
-            <div class="stock-meta-badges"></div>
+            ${colorSummaryHtml}
+            <div class="stock-meta-badges">${fabricBadgeHtml}</div>
           </td>
           <td class="stock-price-cell">
             <div class="stock-mrp-val">₹${item.mrp}</div>
             <span class="stock-cost-pill">${costHtml}</span>
           </td>
           <td class="stock-qty-cell">
-            <span class="${qtyCls}">${item.qty}</span>
+            <span class="${qtyCls}">${grp.totalQty}</span>
           </td>
-          <td class="stock-action-cell">
+          <td class="stock-action-cell" onclick="event.stopPropagation()">
             <div class="stock-action-grid">
               <button class="btn-action btn-bill"
-                onclick="quickAdd('${item.code}')">
-                +Bill</button>
+                onclick="${vCount > 1 ? `openDesignVariantsModal('${bCode}')` : `quickAdd('${item.code}')`}">
+                ${vCount > 1 ? '🎨Bill' : '+Bill'}</button>
               <button class="btn-action btn-tag"
-                onclick="printSareeTag('${item.code}')">
+                onclick="printDesignGroupTags('${bCode}')">
                 Tag</button>
               <button class="btn-action btn-edit"
-                onclick="openEditStockModal('${item.code}')">
-                ✏️</button>
+                onclick="openDesignVariantsModal('${bCode}')">
+                🎨${vCount}</button>
               <button class="btn-action btn-del"
-              onclick="deleteStockItem('${item.code}',this)">
+                onclick="${vCount > 1 ? `deleteDesignGroup('${bCode}',this)` : `deleteStockItem('${item.code}',this)`}">
                 ✕</button>
             </div>
           </td>
         </tr>
       `;
     }).join('');
-    if (window.emitPosEvent) window.emitPosEvent('stock:rendered', { filtered });
+    if (window.emitPosEvent) window.emitPosEvent('stock:rendered', { filtered: rowRepresentatives });
   }
   // [JS-07: STOCK SEARCH, GORILLA SHORT-CODE & BULK STOCK END]

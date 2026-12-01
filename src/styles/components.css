@@ -697,3 +697,163 @@
   font-weight: 800;
   color: var(--maroon-dark);
 }
+#shHeaderGallaCloseBtn { display: none !important; }
+
+/* === Saree Fabric Qualities, Grouped Design Row & Colour Variants Modal === */
+.sh-fabric-box {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-top: 6px;
+}
+.sh-fabric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+}
+.sh-fabric-chip.active, .sh-fabric-chip:active {
+  background: var(--maroon);
+  color: #fde047;
+  border-color: var(--maroon-dark);
+}
+.sh-fab-details {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  margin-bottom: 5px;
+  padding: 3px 6px;
+}
+.sh-fab-summary {
+  font-size: 11px;
+  font-weight: 900;
+  color: var(--maroon-dark);
+  cursor: pointer;
+  padding: 4px 2px;
+  outline: none;
+}
+.sh-fabric-pill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #0369a1;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.sh-col-count-pill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #9f1239;
+  background: #ffe4e6;
+  border: 1px solid #fecdd3;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.sh-design-group-row {
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.sh-design-group-row:active {
+  background: #fef3c7 !important;
+}
+.sh-variants-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  z-index: 9850;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+.sh-variants-dialog {
+  width: 100%;
+  max-width: 440px !important;
+  max-height: 88vh;
+  overflow-y: auto;
+  text-align: left !important;
+  padding: 12px !important;
+}
+.sh-var-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 8px;
+}
+.sh-var-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: #0f172a;
+}
+.sh-var-sub {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  margin-top: 2px;
+}
+.sh-var-summary {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #f1f5f9;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-top: 8px;
+  font-size: 11px;
+}
+.sh-var-add-bar {
+  margin-top: 8px;
+  background: #fffbeb;
+  border: 1px dashed #f59e0b;
+  border-radius: 6px;
+  padding: 6px;
+}
+.sh-var-table-wrap {
+  margin-top: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+.sh-var-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.sh-var-table th {
+  background: #0f172a;
+  color: #fde047;
+  font-size: 10.5px;
+  padding: 6px 4px;
+}
+.sh-var-table td {
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+.sh-var-qbtn {
+  width: 22px !important;
+  height: 22px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 13px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  border-radius: 4px !important;
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}

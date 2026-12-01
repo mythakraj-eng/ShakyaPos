@@ -11,9 +11,18 @@
     return String(rawKey || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 36);
   }
 
+  const DEFAULT_SHOP_VAULT_KEY = "Sak6aC9sm358c";
+  window.DEFAULT_SHOP_VAULT_KEY = DEFAULT_SHOP_VAULT_KEY;
+
   function getActiveCloudVaultNode() {
-    const k = sanitizeCloudVaultKey(localStorage.getItem("sc_cloud_vault_key") || "");
-    return k ? ("shakya_vault_" + k) : "shakya_pos_data";
+    let raw = localStorage.getItem("sc_cloud_vault_key");
+    if (raw === null || raw === "") {
+      raw = DEFAULT_SHOP_VAULT_KEY;
+      try { localStorage.setItem("sc_cloud_vault_key", raw); } catch (e) {}
+    }
+    if (raw === "__PUBLIC__") return "shakya_pos_data";
+    const k = sanitizeCloudVaultKey(raw);
+    return k ? ("shakya_vault_" + k) : ("shakya_vault_" + DEFAULT_SHOP_VAULT_KEY);
   }
   window.getActiveCloudVaultNode = getActiveCloudVaultNode;
   window.sanitizeCloudVaultKey = sanitizeCloudVaultKey;
@@ -70,7 +79,7 @@
     return String(Math.round(Number(costVal) || 0)).split('').map(d => costCipherMap[d] || d).join('');
   }
 
-  function playPosBeep(freq = 880, duration = 0.07) {
+  function playPosBeep(freq = 880, duration = 0.11) {
     if (!soundBeepEnabled) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -78,9 +87,9 @@
       const ctx = new AudioCtx();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
+      osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
-      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.setValueAtTime(0.38, ctx.currentTime);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
@@ -149,12 +158,29 @@
   function updateSyncBadge(status) {
     const badge = document.getElementById('syncStatusBadge');
     if (!badge) return;
+    badge.style.cursor = 'pointer';
+    if (!badge._vaultClickBound) {
+      badge._vaultClickBound = true;
+      badge.title = 'Tap to sync or check Secret Vault Key';
+      badge.addEventListener('click', () => {
+        if (badge.dataset.syncStatus === 'VAULT_LOCKED' &&
+            typeof window.promptCloudSecretVaultKey === 'function') {
+          window.promptCloudSecretVaultKey(true);
+        } else if (typeof window.forceSmartCloudMergeNow === 'function') {
+          window.forceSmartCloudMergeNow();
+        }
+      });
+    }
+    badge.dataset.syncStatus = status;
     if (status === 'ONLINE') {
       badge.innerText = '🟢 Cloud Live';
       badge.style.background = '#059669';
     } else if (status === 'SYNCING') {
       badge.innerText = '🔄 Syncing...';
       badge.style.background = '#d97706';
+    } else if (status === 'VAULT_LOCKED') {
+      badge.innerText = '🔐 Vault Key Tap';
+      badge.style.background = '#dc2626';
     } else {
       badge.innerText = '🟠 Offline (Local)';
       badge.style.background = '#475569';

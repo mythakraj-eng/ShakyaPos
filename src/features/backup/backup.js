@@ -1,4 +1,5 @@
-// src/features/backup/backup.js — Canonical CSV & v4 Full JSON Backup/Restore
+  window.DEFAULT_OTA_GITHUB_REPO = 'mythakraj-eng/ShakyaPos';
+// src/features/backup/backup.js — Canonical CSV, v4 Full JSON Backup & GitHub Cloud Robot
 // [JS-14: EXCEL CSV & CLOUD/LOCAL JSON BACKUP START]
   function exportSalesCSV() {
     if (sales.length === 0) {
@@ -7,7 +8,7 @@
     }
     let csv = 'Invoice,Date,Customer,Village,Mobile,PaymentMode,StickerMRP,ActualSale_ACC,ExchangeCredit,Paid,Due_Udhaar,Cost,NetProfit,Status,Items\n';
     sales.forEach(s => {
-      const itemsStr = (s.items || []).map(i => `${String(i.code||'').replace(/[=+@\\-]/g,'')}(${i.qty}pcs,Rs.${i.realSale}${i.returned ? ',RETURNED' : ''})`).join(' | ');
+      const itemsStr = (s.items || []).map(i => `${String(i.code||'').replace(/[=+@\-]/g,'')}(${i.qty}pcs,Rs.${i.realSale}${i.returned ? ',RETURNED' : ''})`).join(' | ');
       const paidVal = s.paid !== undefined ? s.paid : s.acc;
       csv += `${s.invId},${s.date},"${s.cust}","${s.village || ''}",${s.mobile || ''},${s.mode},${s.totalMrp},${s.acc},${s.exchangeCredit || 0},${paidVal},${s.due || 0},${s.totalCost},${s.profit},${s.exchanged ? 'EXCHANGED' : 'SOLD'},"${itemsStr}"\n`;
     });
@@ -20,11 +21,11 @@
     showInlineMsg('backupMsg', '✅ Sales Excel (.CSV) download ho gayi!', 'success');
   }
 
-  async function downloadBackupJSON() {
+  async function buildBackupPayloadObject() {
     if (typeof window.reattachIdbPhotosToMandiBills === 'function') {
       try { await window.reattachIdbPhotosToMandiBills(); } catch (e) {}
     }
-    const backup = {
+    return {
       app: 'ShakyaCosmeticPOS',
       version: 4,
       exportedAt: new Date().toISOString(),
@@ -40,6 +41,11 @@
       printerPrefs: typeof printerPrefs !== 'undefined' ? printerPrefs : null,
       currentThemeKey: typeof currentThemeKey !== 'undefined' ? currentThemeKey : 'INDIGO'
     };
+  }
+  window.buildBackupPayloadObject = buildBackupPayloadObject;
+
+  async function downloadBackupJSON() {
+    const backup = await buildBackupPayloadObject();
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -120,5 +126,206 @@
   }
   window.restoreBackupJSON = restoreBackupJSON;
 
-  /* Initial renders handled once on DOMContentLoaded */
+  // =========================================================================
+  // GITHUB CLOUD ROBOT (NIGHTLY AUTO-PULL FROM FIREBASE VAULT — ZERO TOKEN ON PHONE)
+  // =========================================================================
+  window.getGitHubCloudRobotWorkflowYAML = function() {
+    return [
+      'name: Shakya POS Nightly Cloud Backup Robot',
+      '',
+      'on:',
+      '  schedule:',
+      '    # Runs automatically every night at 10:00 PM IST (16:30 UTC)',
+      '    - cron: "30 16 * * *"',
+      '  workflow_dispatch: # Allows 1-click manual run in GitHub Actions tab',
+      '',
+      'permissions:',
+      '  contents: write',
+      '',
+      'jobs:',
+      '  pull-firebase-vault-backup:',
+      '    runs-on: ubuntu-latest',
+      '    steps:',
+      '      - name: Checkout Private Backup Repo',
+      '        uses: actions/checkout@v4',
+      '',
+      '      - name: Pull & Encrypt Backup from Firebase Secret Vault',
+      '        env:',
+      '          SHAKYA_VAULT_NODE: ${{ secrets.SHAKYA_VAULT_NODE }}',
+      '          SHAKYA_FIREBASE_SECRET: ${{ secrets.SHAKYA_FIREBASE_SECRET }}',
+      '        run: |',
+      '          mkdir -p backups',
+      '          DATE_IST=$(TZ="Asia/Kolkata" date +"%Y-%m-%d")',
+      '          NODE="${SHAKYA_VAULT_NODE:-shakya_pos_data}"',
+      '          AUTH_Q=""',
+      '          if [ -n "$SHAKYA_FIREBASE_SECRET" ]; then',
+      '            AUTH_Q="?auth=${SHAKYA_FIREBASE_SECRET}"',
+      '          fi',
+      '          URL="https://shakyapos-default-rtdb.firebaseio.com/${NODE}.json${AUTH_Q}"',
+      '          curl -sS --fail "$URL" -o "backups/Shakya_POS_Backup_${DATE_IST}.json"',
+      '          cp "backups/Shakya_POS_Backup_${DATE_IST}.json" "backups/Shakya_POS_LATEST.json"',
+      '',
+      '      - name: Commit & Push Nightly Snapshot to GitHub',
+      '        run: |',
+      '          git config user.name "Shakya POS Cloud Robot"',
+      '          git config user.email "robot@shakyapos.local"',
+      '          git add backups/',
+      '          git diff --staged --quiet || git commit -m "🤖 Nightly Shop Backup $(TZ=Asia/Kolkata date +\'%Y-%m-%d %H:%M IST\')"',
+      '          git push'
+    ].join('\n');
+  };
+
+  window.copyGitHubCloudRobotYAML = function() {
+    const yml = window.getGitHubCloudRobotWorkflowYAML();
+    const vaultNode = (typeof window.getActiveCloudVaultNode === 'function')
+      ? window.getActiveCloudVaultNode() : 'shakya_pos_data';
+    const guide =
+      '🤖 GitHub Cloud Robot (.github/workflows/nightly_backup.yml) कॉपी हो गया!\n\n' +
+      'कैसे चालू करें (सिर्फ 1 बार — फोन पर कोई पासवर्ड नहीं रहेगा):\n' +
+      '1. GitHub पर एक Private Repo बनाएं (Ex: shakya-pos-backups)।\n' +
+      '2. उस Repo के Settings -> Secrets and variables -> Actions में जाकर एक Secret जोड़ें:\n' +
+      '   • Name: SHAKYA_VAULT_NODE\n' +
+      '   • Value: ' + vaultNode + '\n' +
+      '3. Repo में `.github/workflows/nightly_backup.yml` फाइल बनाकर यह कोड Paste कर दें!\n' +
+      'हर रात 10:00 बजे GitHub खुद आपके Firebase Vault से बैकअप खींचकर सेव कर लेगा!';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(yml).then(() => alert(guide)).catch(() => prompt(guide, yml));
+    } else {
+      prompt(guide, yml);
+    }
+  };
+
+
+  // =========================================================================
+  // BONUS: LIVE OTA (OVER-THE-AIR) CLOUD UPDATER FOR STANDALONE APK & PWA
+  // =========================================================================
+  function getOtaRepoConfig() {
+    const savedRepo = (localStorage.getItem('sc_ota_github_repo') || '').trim();
+    const defRepo = (window.DEFAULT_OTA_GITHUB_REPO || '').trim();
+    return savedRepo || defRepo || '';
+  }
+  window.getOtaRepoConfig = getOtaRepoConfig;
+
+  window.promptOtaGitHubRepo = function() {
+    const cur = getOtaRepoConfig();
+    const inp = prompt(
+      '🚀 GitHub OTA Update Repo सेट करें (Format: username/repo):\n\n' +
+      '• Ex: shakyacosmetic/shakya-pos-apk\n' +
+      '• यह सेट होने पर आपका Standalone APK सीधे GitHub से नए फीचर्स (index.html + src/) खींचकर बिना नया APK डाउनलोड किए 2 सेकंड में अपडेट हो जाएगा!',
+      cur || 'username/shakya-pos-apk'
+    );
+    if (inp === null) return;
+    const clean = inp.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    if (clean && clean.includes('/')) {
+      localStorage.setItem('sc_ota_github_repo', clean);
+    } else if (!clean) {
+      localStorage.removeItem('sc_ota_github_repo');
+    }
+    injectGitHubRobotAndWaDualCard();
+    if (typeof showInlineMsg === 'function') {
+      showInlineMsg('backupMsg', '🚀 OTA Repo सेट हो गया: ' + (clean || 'Default'), 'success');
+    }
+  };
+
+  window.runLiveOtaHotUpdateNow = async function() {
+    const statusEl = document.getElementById('shOtaLiveStatusTxt');
+    const setStatus = (txt, col) => {
+      if (statusEl) {
+        statusEl.style.color = col || '#fde047';
+        statusEl.innerHTML = txt;
+      }
+    };
+
+    try {
+      setStatus('🔄 Checking GitHub Cloud & Service Worker for updates...', '#fbbf24');
+
+      // 1. If Native Android APK Bridge is present and OTA repo is configured, run native disk hot-swap
+      let repo = getOtaRepoConfig();
+      if (!repo && window.ShakyaAndroidAPK) {
+        window.promptOtaGitHubRepo();
+        repo = getOtaRepoConfig();
+      }
+
+      if (window.ShakyaAndroidAPK && typeof window.ShakyaAndroidAPK.performOtaUpdate === 'function' && repo) {
+        const rawBase = 'https://raw.githubusercontent.com/' + repo + '/main';
+        setStatus('⚡ Downloading latest modules into Android APK internal memory...', '#38bdf8');
+        window.ShakyaAndroidAPK.performOtaUpdate(rawBase);
+        return;
+      }
+
+      // 2. Also update Service Worker & Cache Storage (for PWA / WebAPK / Browser)
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) {
+          try { await r.update(); } catch (e) {}
+        }
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          await caches.delete(k);
+        }
+      }
+
+      const nowStr = new Date().toLocaleTimeString('hi-IN', { hour: '2-digit', minute: '2-digit' });
+      localStorage.setItem('sc_last_ota_time', nowStr);
+      setStatus('✅ Live OTA Update Complete (' + nowStr + ')! App reload हो रहा है...', '#34d399');
+      if (typeof playPosBeep === 'function') playPosBeep(1020, 0.08);
+      setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+      setStatus('⚠️ Update Error: ' + (err && err.message ? err.message : 'Check Internet'), '#f87171');
+    }
+  };
+
+  window.resetApkOtaToBundled = function() {
+    if (window.ShakyaAndroidAPK && typeof window.ShakyaAndroidAPK.clearOtaOverride === 'function') {
+      window.ShakyaAndroidAPK.clearOtaOverride();
+    } else {
+      localStorage.removeItem('sc_last_ota_time');
+      window.location.reload();
+    }
+  };
+
+  function injectGitHubRobotAndWaDualCard() {
+    let box = document.getElementById('shGitHubCloudRobotBox');
+    if (!box) {
+      const backupMsg = document.getElementById('backupMsg');
+      if (backupMsg && backupMsg.parentElement) {
+        box = document.createElement('div');
+        box.id = 'shGitHubCloudRobotBox';
+        backupMsg.parentElement.insertBefore(box, backupMsg);
+      }
+    }
+    if (!box) return;
+    const vaultNode = (typeof window.getActiveCloudVaultNode === 'function')
+      ? window.getActiveCloudVaultNode() : 'shakya_pos_data';
+    const otaRepo = getOtaRepoConfig();
+    const lastOta = localStorage.getItem('sc_last_ota_time') || 'Ready';
+    const isNativeApk = !!window.ShakyaAndroidAPK;
+    const modeBadge = isNativeApk ? '📱 Native APK + OTA' : '🌐 Cloud PWA + OTA';
+
+    box.innerHTML =
+      '<div class="sh-qv-head">' +
+        '<div class="sh-qv-title">🚀 Live OTA Cloud Updater & Dual Backup Robot</div>' +
+        '<span class="sh-qv-badge">' + modeBadge + '</span>' +
+      '</div>' +
+      '<div class="sh-qv-grid" style="margin-bottom:6px;">' +
+        '<div class="sh-qv-chip"><span>🔗 GitHub OTA Repo</span><b>' + (otaRepo || 'Tap Set Repo') + '</b></div>' +
+        '<div class="sh-qv-chip"><span>⚡ Last OTA Sync</span><b>' + lastOta + '</b></div>' +
+      '</div>' +
+      '<div id="shOtaLiveStatusTxt" style="font-size:10.5px;color:#fde047;font-weight:800;margin-bottom:6px;">' +
+        '💡 बिना नया .APK डाउनलोड किए ऐप के अंदर ही 1-Tap में नए फीचर्स अपडेट करें!' +
+      '</div>' +
+      '<div class="sh-qv-actions" style="margin-bottom:6px;">' +
+        '<button type="button" class="sh-qv-btn sh-qv-btn-sync" onclick="runLiveOtaHotUpdateNow()">🔄 Check & Apply Live OTA Update</button>' +
+        '<button type="button" class="sh-qv-btn sh-qv-btn-opt" onclick="promptOtaGitHubRepo()">⚙️ Set Repo</button>' +
+      '</div>' +
+      '<div class="sh-qv-actions">' +
+        '<button type="button" class="sh-qv-btn sh-qv-btn-sync" onclick="sendEveningGallaHisaabWhatsApp(true,false)">📲 WA Dual Backup (PNG+JSON)</button>' +
+        '<button type="button" class="sh-qv-btn sh-qv-btn-arc" onclick="copyGitHubCloudRobotYAML()">🤖 Copy Robot YAML</button>' +
+      '</div>';
+  }
+
+  window.addEventListener('DOMContentLoaded', () => setTimeout(injectGitHubRobotAndWaDualCard, 480));
+  setTimeout(injectGitHubRobotAndWaDualCard, 480);
 // [JS-14: EXCEL CSV & CLOUD/LOCAL JSON BACKUP END]

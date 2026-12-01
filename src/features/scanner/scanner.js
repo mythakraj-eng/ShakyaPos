@@ -37,89 +37,7 @@
   };
 
   function upgradeAllBarcodesToQr() {
-    window.printSareeTag = function(code) {
-      const item = getLiveInventory().find(i => i && i.code === code);
-      if (!item) return;
-      document.querySelectorAll(".tab")[0].click();
-      const zone = document.getElementById("printZone");
-      document.getElementById("printCard").style.display = "block";
-
-      const secretCostStr = typeof encodeSecretCost === "function" ? encodeSecretCost(item.cost) : "";
-      const qrSvg = window.createFastQrSvg(item.code, 3, 1);
-
-      const rackHtml = item.rack
-        ? `<div class="tag-rack-hero" onclick="if(window.quickPromptItemRack){quickPromptItemRack('${item.code}'); printSareeTag('${item.code}');}" title="Tap to change Rack No.">
-             <div class="tag-rack-hero-left">
-               <span class="rk-sub">ख़ाना / जगह</span>
-               <strong class="rk-lbl">RACK</strong>
-             </div>
-             <div class="tag-rack-hero-right">${item.rack}</div>
-           </div>`
-        : `<div style="margin:5px 0;">
-             <span onclick="if(window.quickPromptItemRack){quickPromptItemRack('${item.code}'); printSareeTag('${item.code}');}" style="display:inline-block; font-size:11.5px; font-weight:900; color:#b45309; background:#fef3c7; border:2px dashed #f59e0b; padding:3px 10px; border-radius:6px; cursor:pointer;">
-               🗄️ + Tap kar ke BADA RACK NO. Jodein
-             </span>
-           </div>`;
-
-      zone.innerHTML = `
-        <p class="receipt-didi">✨ दीदी की दुकान ✨</p>
-        <h2>SHAKYA COSMETIC</h2>
-        <p style="font-weight:700; font-size:12px; margin:2px 0;">${item.cat} - ${item.color} | Code: ${secretCostStr}</p>
-        ${rackHtml}
-        <div class="receipt-total" style="margin:4px 0; font-size:16px;">MRP: ₹${item.mrp}</div>
-        <div class="sh-qr-tag-wrap">
-          <div class="sh-qr-svg-box">${qrSvg}</div>
-          <div class="sh-qr-meta-col">
-            <div class="sh-qr-sku-code">${item.code}</div>
-            <div style="font-size:10px; font-weight:800; color:#334155; margin-top:1px;">${item.color}</div>
-            <span class="sh-qr-fast-badge">⚡ FAST QR TAG</span>
-          </div>
-        </div>
-      `;
-    };
-
-    window.printAllStockTags = function() {
-      const listToPrint = typeof getFilteredInventory === "function" ? getFilteredInventory() : getLiveInventory();
-      if (listToPrint.length === 0) {
-        if (typeof showInlineMsg === "function") showInlineMsg("stockMsg", "⚠️ Print karne ke liye koi item nahi hai!", "error");
-        return;
-      }
-      document.querySelectorAll(".tab")[0].click();
-      const zone = document.getElementById("printZone");
-      document.getElementById("printCard").style.display = "block";
-
-      let tagsHTML = `<h3 style="margin:0 0 8px 0; color:#000; font-size:12px;">दीदी की दुकान • SHAKYA COSMETIC (${listToPrint.length} QR Tags)</h3><div class="batch-tag-container">`;
-      listToPrint.forEach((item) => {
-        const secretCostStr = typeof encodeSecretCost === "function" ? encodeSecretCost(item.cost) : "";
-        const qrSvg = window.createFastQrSvg(item.code, 2, 1);
-        const rackBanner = item.rack
-          ? `<div class="batch-rack-hero">
-               <span class="batch-rack-hero-lbl">RACK</span>
-               <span class="batch-rack-hero-val">${item.rack}</span>
-             </div>`
-          : "";
-        tagsHTML += `
-          <div class="single-tag">
-            <h4>दीदी की दुकान</h4>
-            <p style="font-weight:bold;">SHAKYA COSMETIC</p>
-            <p>${item.cat} - ${item.color} | ${secretCostStr}</p>
-            ${rackBanner}
-            <div class="tag-mrp">MRP: ₹${item.mrp}</div>
-            <div class="sh-batch-qr-row">
-              <div class="sh-batch-qr-box">${qrSvg}</div>
-              <div style="text-align:left;">
-                <div class="sh-batch-sku">${item.code}</div>
-                <div style="font-size:8.5px; font-weight:800; color:#000;">⚡ QR SCAN</div>
-              </div>
-            </div>
-          </div>
-        `;
-      });
-      tagsHTML += `</div>`;
-      zone.innerHTML = tagsHTML;
-      window.print();
-    };
-
+    /* QR Tag printing handled by tag-printing.js */
     window.buildReceiptHTML = function(saleRecord, svgId) {
       const dueVal = saleRecord.due || 0;
       const paidVal = saleRecord.paid !== undefined ? saleRecord.paid : saleRecord.acc;
@@ -480,14 +398,41 @@
     }
 
     const now = performance.now();
-    const cleaned = typeof cleanCode === "function" ? cleanCode(decodedText) : (decodedText || "").trim().toUpperCase();
+    const parsedQr = window.parseQrSkuAndSerial
+      ? window.parseQrSkuAndSerial(decodedText)
+      : { baseCode: cleanCode(decodedText), pieceId: '',
+          fullToken: cleanCode(decodedText) };
+    const cleaned = parsedQr.baseCode;
+    const pieceId = parsedQr.pieceId;
+    const fullToken = parsedQr.fullToken;
     if (!cleaned) return;
 
-    if (cleaned === lastScannedCode && (now - lastScannedTime) < 1300) {
+    const cooldownMs = pieceId ? 1100 : 3200;
+    if (fullToken === lastScannedCode &&
+        (now - lastScannedTime) < cooldownMs) {
       return;
     }
-    lastScannedCode = cleaned;
+    lastScannedCode = fullToken;
     lastScannedTime = now;
+    const auEl = document.getElementById('shAuditModal');
+    const auOpen = currentScanPurpose === 'AUDIT_CUSTOM' ||
+      (auEl && auEl.style.display === 'flex');
+    if (!auOpen && pieceId) {
+      const inCart = getLiveCart().find(
+        c => c && c.code === cleaned
+      );
+      if (inCart && Array.isArray(inCart.scannedPieces) &&
+          inCart.scannedPieces.includes(pieceId)) {
+        if (typeof playPosBeep === 'function') {
+          playPosBeep(420, 0.16);
+        }
+        showScannerFlash(
+          `🛡️ <b>${cleaned} (#${pieceId})</b> पहले ही जुड़ चुकी!`,
+          true
+        );
+        return;
+      }
+    }
 
     // Trigger Smooth 120FPS GPU Ripple Shockwave!
     triggerHolographicLockFlash(cleaned);
@@ -562,7 +507,10 @@
     }
 
     const scanInp = document.getElementById("scanInput");
-    if (scanInp) scanInp.value = item.code;
+    if (scanInp) {
+      scanInp.value = pieceId
+        ? (item.code + '#' + pieceId) : item.code;
+    }
     if (typeof addItemToBill === "function") addItemToBill();
 
     const cartEntry = getLiveCart().find(c => c && c.code === item.code);

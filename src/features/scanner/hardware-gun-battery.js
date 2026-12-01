@@ -77,7 +77,12 @@
       else return;
     }
 
-    const code = typeof cleanCode === "function" ? cleanCode(rawStr) : rawStr.toUpperCase();
+    const parsedGun = window.parseQrSkuAndSerial
+      ? window.parseQrSkuAndSerial(rawStr)
+      : { baseCode: cleanCode(rawStr), pieceId: '',
+          fullToken: cleanCode(rawStr) };
+    const code = parsedGun.baseCode;
+    const fullGunToken = parsedGun.fullToken;
     if (!code || code.length < GUN_MIN_LEN) return;
 
     if (typeof playPosBeep === "function") playPosBeep(1260, 0.05);
@@ -105,7 +110,7 @@
     }
 
     const scanInp = document.getElementById("scanInput");
-    if (scanInp) scanInp.value = code;
+    if (scanInp) scanInp.value = fullGunToken;
     if (typeof addItemToBill === "function") addItemToBill();
     const suggestBox = document.getElementById("scanSuggestBox");
     if (suggestBox) suggestBox.style.display = "none";

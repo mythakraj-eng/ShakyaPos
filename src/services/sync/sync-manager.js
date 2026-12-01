@@ -416,9 +416,24 @@
       if (typeof updateSyncBadge === "function") updateSyncBadge("ONLINE");
       refreshCloudSyncMonitorUI();
       reattachIdbPhotosToMandiBills();
-    }).catch(() => {
+    }).catch((err) => {
       isMergingCloud = false;
-      if (typeof updateSyncBadge === "function") updateSyncBadge("OFFLINE");
+      const errMsg = String((err && (err.code || err.message)) || "").toUpperCase();
+      if (errMsg.includes("PERMISSION_DENIED") || errMsg.includes("PERMISSION DENIED")) {
+        const curK = localStorage.getItem("sc_cloud_vault_key") || "";
+        const defK = window.DEFAULT_SHOP_VAULT_KEY || "Sak6aC9sm358c";
+        if (!curK || curK === "__PUBLIC__") {
+          localStorage.setItem("sc_cloud_vault_key", defK);
+          dbRef = firebase.database().ref("shakya_vault_" + defK);
+          window.dbRef = dbRef;
+          attachLiveCloudValueListener();
+          setTimeout(() => window.syncToCloud(), 250);
+          return;
+        }
+        if (typeof updateSyncBadge === "function") updateSyncBadge("VAULT_LOCKED");
+      } else {
+        if (typeof updateSyncBadge === "function") updateSyncBadge("OFFLINE");
+      }
       refreshCloudSyncMonitorUI();
     });
   };
@@ -521,22 +536,42 @@
       if (typeof refreshStockOriginSelectors === "function") refreshStockOriginSelectors();
       refreshCloudSyncMonitorUI();
       if (typeof refreshAtomicWalMonitorUI === "function") refreshAtomicWalMonitorUI();
+    }, (err) => {
+      const errMsg = String((err && (err.code || err.message)) || "").toUpperCase();
+      if (errMsg.includes("PERMISSION_DENIED") || errMsg.includes("PERMISSION DENIED")) {
+        const curK = localStorage.getItem("sc_cloud_vault_key") || "";
+        const defK = window.DEFAULT_SHOP_VAULT_KEY || "Sak6aC9sm358c";
+        if (!curK || curK === "__PUBLIC__") {
+          localStorage.setItem("sc_cloud_vault_key", defK);
+          dbRef = firebase.database().ref("shakya_vault_" + defK);
+          window.dbRef = dbRef;
+          attachLiveCloudValueListener();
+          window.syncToCloud();
+          return;
+        }
+        if (typeof updateSyncBadge === "function") updateSyncBadge("VAULT_LOCKED");
+      } else {
+        if (typeof updateSyncBadge === "function") updateSyncBadge("OFFLINE");
+      }
+      refreshCloudSyncMonitorUI();
     });
   }
 
   attachLiveCloudValueListener();
   window.attachLiveCloudValueListener =
     attachLiveCloudValueListener;
-  window.promptCloudSecretVaultKey = function() {
-    if (!ownerUnlocked &&
+  window.promptCloudSecretVaultKey = function(bypassLockForReconnect) {
+    if (!bypassLockForReconnect &&
+        !ownerUnlocked &&
         typeof window.requireOwnerPermission === 'function') {
       window.requireOwnerPermission(
         'Change Cloud Secret Vault Key',
-        () => window.promptCloudSecretVaultKey()
+        () => window.promptCloudSecretVaultKey(true)
       );
       return;
     }
-    const curKey = localStorage.getItem("sc_cloud_vault_key") || "";
+    const defK = window.DEFAULT_SHOP_VAULT_KEY || "Sak6aC9sm358c";
+    const curKey = localStorage.getItem("sc_cloud_vault_key") || defK;
     const inp = prompt(
       "🔐 Firebase Secret Shop Vault Key सेट करें (Ex: DIDI_8780_SECRET):\n\n" +
       "• यह Key डालने पर आपका Cloud डेटा पब्लिक 'shakya_pos_data' से हटकर प्राइवेट 'shakya_vault_<KEY>' में सुरक्षित सिंक होगा।\n" +

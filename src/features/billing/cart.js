@@ -99,7 +99,12 @@
       }
     }
 
-    const code = cleanCode(rawVal);
+    const parsedQr = window.parseQrSkuAndSerial
+      ? window.parseQrSkuAndSerial(rawVal)
+      : { baseCode: cleanCode(rawVal), pieceId: '',
+          fullToken: cleanCode(rawVal) };
+    const code = parsedQr.baseCode;
+    const pieceId = parsedQr.pieceId;
     if (!code) {
       const inp = document.getElementById('scanInput');
       if (inp) onScanInputType(inp);
@@ -121,9 +126,29 @@
     }
 
     if (existingCartItem) {
+      if (!Array.isArray(existingCartItem.scannedPieces)) {
+        existingCartItem.scannedPieces = [];
+      }
+      if (pieceId &&
+          existingCartItem.scannedPieces.includes(pieceId)) {
+        playPosBeep(420, 0.16);
+        document.getElementById('scanInput').value = '';
+        showInlineMsg(
+          'billMsg',
+          `🛡️ Duplicate: ${item.code} (#${pieceId}) पहले से है!`,
+          'error'
+        );
+        return;
+      }
+      if (pieceId) existingCartItem.scannedPieces.push(pieceId);
       existingCartItem.qty += 1;
     } else {
-      cart.push({ ...item, qty: 1, isLoose: false });
+      cart.push({
+        ...item,
+        qty: 1,
+        isLoose: false,
+        scannedPieces: pieceId ? [pieceId] : []
+      });
     }
 
     playPosBeep(880, 0.06);

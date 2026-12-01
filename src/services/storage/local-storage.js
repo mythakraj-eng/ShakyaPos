@@ -418,7 +418,7 @@
   }
 
   let sharedAudioCtx = null;
-  window.playPosBeep = function(freq = 880, duration = 0.07) {
+  window.playPosBeep = function(freq = 880, duration = 0.11) {
     const modal = document.getElementById('scannerModal');
     if (modal && modal.style.display !== 'none' &&
         typeof camIsSleeping !== 'undefined' &&
@@ -441,10 +441,10 @@
       }
       const osc = sharedAudioCtx.createOscillator();
       const gain = sharedAudioCtx.createGain();
-      osc.type = 'sine';
+      osc.type = 'triangle';
       const t = sharedAudioCtx.currentTime;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.08, t);
+      gain.gain.setValueAtTime(0.38, t);
       osc.connect(gain);
       gain.connect(sharedAudioCtx.destination);
       osc.start();

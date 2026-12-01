@@ -1,0 +1,42 @@
+name: Shakya POS Nightly Cloud Backup Robot
+
+on:
+  schedule:
+    - cron: "30 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  pull-firebase-vault-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Private Backup Repo
+        uses: actions/checkout@v4
+
+      - name: Pull Backup from Firebase Secret Vault
+        env:
+          SHAKYA_VAULT_NODE: ${{ secrets.SHAKYA_VAULT_NODE }}
+          SHAKYA_FIREBASE_SECRET: ${{ secrets.SHAKYA_FIREBASE_SECRET }}
+        run: |
+          mkdir -p backups
+          DATE_IST=$(TZ="Asia/Kolkata" date +"%Y-%m-%d")
+          NODE="${SHAKYA_VAULT_NODE:-shakya_pos_data}"
+          AUTH_Q=""
+          if [ -n "$SHAKYA_FIREBASE_SECRET" ]; then
+            AUTH_Q="?auth=${SHAKYA_FIREBASE_SECRET}"
+          fi
+          BASE="https://shakyapos-default-rtdb.firebaseio.com"
+          URL="${BASE}/${NODE}.json${AUTH_Q}"
+          OUT="backups/Shakya_POS_Backup_${DATE_IST}.json"
+          curl -sS --fail "$URL" -o "$OUT"
+          cp "$OUT" "backups/Shakya_POS_LATEST.json"
+
+      - name: Commit & Push Nightly Snapshot to GitHub
+        run: |
+          git config user.name "Shakya POS Cloud Robot"
+          git config user.email "robot@shakyapos.local"
+          git add backups/
+          git diff --staged --quiet || git commit -m "Nightly Shop Backup"
+          git push

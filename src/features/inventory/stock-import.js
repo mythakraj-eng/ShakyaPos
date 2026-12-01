@@ -37,19 +37,26 @@
     return m[1] + String(parseInt(m[2], 10) + 1).padStart(m[2].length, "0");
   }
 
-  function getNextCode() {
-    let maxNum = 200;
+  function getNextCode(catName) {
+    const targetCat = catName || studioCat || "Daily Saree";
+    const cfg = (window.CATEGORY_CODE_CONFIG && window.CATEGORY_CODE_CONFIG[targetCat])
+      || { prefix: "SC", start: 100 };
+    const pref = cfg.prefix;
+    let maxNum = cfg.start;
+    let padLen = cfg.start >= 100 ? 3 : 2;
+    const re = new RegExp("^" + pref + "(\\d+)");
     if (typeof inventory !== "undefined" && Array.isArray(inventory)) {
       inventory.forEach(item => {
-        const m = String(item?.code || "").match(/^SC(\d+)/);
+        const b = window.getItemDesignBaseCode ? window.getItemDesignBaseCode(item) : String(item?.code || "");
+        const m = String(b).match(re);
         if (m && parseInt(m[1], 10) > maxNum) maxNum = parseInt(m[1], 10);
       });
     }
     studioBatchGroups.forEach(g => {
-      const m = String(g.baseCode || "").match(/^SC(\d+)/);
+      const m = String(g.baseCode || "").match(re);
       if (m && parseInt(m[1], 10) > maxNum) maxNum = parseInt(m[1], 10);
     });
-    return "SC" + (maxNum + 1);
+    return pref + String(maxNum + 1).padStart(padLen, "0");
   }
 
   function buildCleanStudioModal() {
@@ -574,6 +581,8 @@
     studioCat = cat;
     document.querySelectorAll("#msCatStrip .ms-cat-pill").forEach(p => p.classList.remove("active"));
     if (el) el.classList.add("active");
+    const codeEl = document.getElementById("msCodeInp");
+    if (codeEl) codeEl.value = getNextCode(cat);
   };
 
   window.applyMsPreset = function(type) {

@@ -72,10 +72,26 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new AndroidPosBridge(this, webView, otaWwwDir), "ShakyaAndroidAPK");
 
+        final WebViewAssetLoader.PathHandler otaHandler =
+                new WebViewAssetLoader.InternalStoragePathHandler(this, otaWwwDir);
+        final WebViewAssetLoader.PathHandler bundledHandler =
+                new WebViewAssetLoader.AssetsPathHandler(this);
+
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .setDomain("appassets.androidplatform.net")
-                .addPathHandler("/assets/www/", new WebViewAssetLoader.InternalStoragePathHandler(this, otaWwwDir))
-                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/assets/", path -> {
+                    if (path != null && path.startsWith("www/")) {
+                        String sub = path.substring(4);
+                        File otaFile = new File(otaWwwDir, sub);
+                        if (otaFile.isFile() && otaFile.length() > 0) {
+                            WebResourceResponse r = otaHandler.handle(sub);
+                            if (r != null && r.getData() != null) {
+                                return r;
+                            }
+                        }
+                    }
+                    return bundledHandler.handle(path);
+                })
                 .build();
 
         webView.setWebViewClient(new WebViewClient() {
